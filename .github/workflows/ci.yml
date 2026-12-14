@@ -1,0 +1,26 @@
+name: ci
+on: [push, pull_request]
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+      - run: uv venv --python 3.12 && uv pip install -e ".[dev,study]"
+      - run: uv run ruff check .
+      - run: uv run pytest -q
+  systemd:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: verify unit files
+        run: |
+          sudo useradd --system signalsd
+          sudo mkdir -p /opt/signalsd/.venv/bin && sudo ln -s /bin/true /opt/signalsd/.venv/bin/signalsd
+          for f in deploy/systemd/*.timer; do systemd-analyze calendar "$(grep OnCalendar= $f | cut -d= -f2)"; done
+          sudo cp deploy/systemd/* /etc/systemd/system/ && systemd-analyze verify /etc/systemd/system/signalsd-*.service /etc/systemd/system/signalsd-*.timer
+  docker:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker build -t signalsd . && docker run --rm signalsd --help

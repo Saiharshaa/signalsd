@@ -1,0 +1,9 @@
+[Unit]
+Description=signalsd prices timer
+
+[Timer]
+OnCalendar=Mon..Fri 21:00 America/New_York
+Persistent=true
+
+[Install]
+WantedBy=timers.target

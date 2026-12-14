@@ -1,0 +1,42 @@
+[Unit]
+Description=signalsd: alert if the poller has gone quiet
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=oneshot
+User=signalsd
+Group=signalsd
+EnvironmentFile=/etc/signalsd/env
+Environment=SIGNALSD_DB=/var/lib/signalsd/signalsd.db
+ExecStart=/opt/signalsd/.venv/bin/signalsd health --max-minutes 30
+TimeoutStartSec=10min
+# hardening: the job can only write its own state directory
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+ProtectKernelLogs=yes
+ProtectClock=yes
+ProtectHostname=yes
+ProtectProc=invisible
+ProcSubset=pid
+RestrictNamespaces=yes
+RestrictRealtime=yes
+MemoryDenyWriteExecute=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallFilter=~@privileged @resources
+CapabilityBoundingSet=
+AmbientCapabilities=
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+PrivateUsers=yes
+UMask=0077
+StateDirectory=signalsd
+ReadWritePaths=/var/lib/signalsd

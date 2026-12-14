@@ -1,0 +1,10 @@
+[Unit]
+Description=Run signalsd poll every 5 minutes on US trading days (06:00-20:00 New York)
+
+[Timer]
+OnCalendar=Mon..Fri *-*-* 06..19:00/5:00 America/New_York
+Persistent=true
+RandomizedDelaySec=30
+
+[Install]
+WantedBy=timers.target
