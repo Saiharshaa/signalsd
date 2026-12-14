@@ -92,7 +92,49 @@ signalsd study                           # results/RESULTS.md + charts
 
 ## Results
 
-_Filled in by `signalsd study` once the backfill is scored._
+**25,135 S&P 500 8-Ks (Jan 2023 to Dec 2026)**, scored by Claude Haiku 5.5 for **US$4.73** in total. Full tables are
+in [results/RESULTS.md](results/RESULTS.md).
+
+![materiality vs move](results/materiality.png)
+
+| Materiality | Events | Mean \|abnormal return\|, [-1, +1] |
+|---|---|---|
+| 1 | 7,512 | 1.78% |
+| 2 | 7,192 | 2.33% |
+| 3 | 5,391 | 3.84% |
+| 4 | 4,471 | 5.27% |
+| 5 | 569 | **7.93%** |
+
+**1. The model reads 8-Ks the way the market does.** The move rises with every step of the score; filings rated 5
+move the stock about 4.5× as much as filings rated 1 (Spearman ρ = 0.36). Within **earnings releases only**, where
+the SEC item code is identical, ρ is still **0.19**. So the score separates a big surprise from a routine quarter,
+which the item code alone cannot do.
+
+**2. Direction calls are right 60% of the time** on materiality 4–5 filings (n = 2,924). "Positive" calls average
++1.97% abnormal return and "negative" calls −2.44%.
+
+**3. It holds out of sample, though weaker.** The model may have seen news about older filings in training. On
+filings from 2026 onward (n = 6,208), ρ = 0.31 and the direction hit rate is 57.4% (n = 779), still clearly above
+chance. Anthropic doesn't publish an exact training cutoff for this model, so 2026-01-01 is a conservative split,
+not an exact one.
+
+**4. Little is left to trade after the reaction.** Most of the move happens on the event day itself, which a
+[-1, +1] window measures but nobody can trade without being faster than the market.
+
+![post-event drift](results/car.png)
+
+From day +2 to +10, "positive" high-materiality filings drift a further **+0.36% (t = 2.5)**; negative ones drift
+nothing (t ≈ 0). Before costs and with no multiple-testing correction, that is a hint, not a strategy.
+
+**In short:** as a real-time *triage* signal (which of today's ~30 S&P 500 8-Ks deserve attention right now), the
+scores work, and cost about US$0.0002 each. As a slow alpha signal, there's little left once the filing is public.
+
+**Limitations:**
+* Abnormal returns are vs SPY, not a factor model.
+* Overlapping events in the same stock aren't de-duplicated.
+* Prices are daily closes, so intraday reaction speed isn't measured.
+* S&P 500 membership is as of today, which adds survivorship bias.
+* The 1–5 scale comes from one prompt, and prompt sensitivity is untested.
 
 ## Layout
 

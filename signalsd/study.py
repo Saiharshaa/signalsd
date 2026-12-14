@@ -166,6 +166,21 @@ def run(con: sqlite3.Connection, model: str, out: Path, cutoff: str = "") -> str
         xs = by_dir.get(k, [])
         if xs:
             lines.append(f"| {k} | {len(xs):,} | {st.mean(xs):+.2%} | {ci95(xs):.2%} |")
+    # Tradability: after the [-1,+1] reaction, does the move keep going? CAR(+10) - CAR(+1).
+    lines += [
+        "",
+        "## 3. Post-event drift (is there anything left to trade?)",
+        "",
+        "Abnormal return from the close of day +1 to day +10 for materiality 4–5 calls.",
+        "",
+        "| Predicted | Events | Drift +2..+10 | t-stat |",
+        "|---|---|---|---|",
+    ]
+    for k in ("positive", "negative"):
+        xs = [r["path"][11] - r["path"][2] for r in hi if r["direction"] == k and r["path"]]
+        if len(xs) > 2:
+            t = st.mean(xs) / (st.stdev(xs) / math.sqrt(len(xs)))
+            lines.append(f"| {k} | {len(xs):,} | {st.mean(xs):+.2%} | {t:+.2f} |")
     lines += [""] + [f"![{c}]({c})" for c in charts]
     report = "\n".join(lines) + "\n"
     (out / "RESULTS.md").write_text(report)
