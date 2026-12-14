@@ -11,6 +11,7 @@ import httpx
 
 SP500_CSV = "https://raw.githubusercontent.com/datasets/s-and-p-500-companies/main/data/constituents.csv"
 SUBMISSIONS = "https://data.sec.gov/submissions/CIK{cik:010d}.json"
+OVERFLOW = "https://data.sec.gov/submissions/{name}"
 ARCHIVE = "https://www.sec.gov/Archives/edgar/data/{cik}/{acc}/"
 CURRENT_8K = (
     "https://www.sec.gov/cgi-bin/browse-edgar?action=getcurrent&type=8-K&company=&dateb="
@@ -55,25 +56,32 @@ class Edgar:
     # ------------------------------------------------------------ filings
 
     def company_8ks(self, cik: int, since: str) -> list[dict]:
-        """8-K / 8-K/A filings for one company on or after `since` (YYYY-MM-DD), newest first."""
+        """8-K / 8-K/A filings for one company on or after `since` (YYYY-MM-DD).
+
+        `recent` holds only the newest ~1,000 filings; insider Form 4s push older 8-Ks into overflow pages.
+        """
         j = self.get(SUBMISSIONS.format(cik=cik)).json()
-        rec = j["filings"]["recent"]
+        pages = [j["filings"]["recent"]]
+        for extra in j["filings"].get("files", []):
+            if extra.get("filingTo", "") >= since:
+                pages.append(self.get(OVERFLOW.format(name=extra["name"])).json())
         out = []
-        for i, form in enumerate(rec["form"]):
-            if form not in ("8-K", "8-K/A") or rec["filingDate"][i] < since:
-                continue
-            acc = rec["accessionNumber"][i]
-            out.append(
-                {
-                    "accession": acc,
-                    "cik": cik,
-                    "company": j.get("name", ""),
-                    "form": form,
-                    "items": rec["items"][i],
-                    "accepted_at": rec["acceptanceDateTime"][i],
-                    "url": ARCHIVE.format(cik=cik, acc=acc.replace("-", "")) + rec["primaryDocument"][i],
-                }
-            )
+        for rec in pages:
+            for i, form in enumerate(rec["form"]):
+                if form not in ("8-K", "8-K/A") or rec["filingDate"][i] < since:
+                    continue
+                acc = rec["accessionNumber"][i]
+                out.append(
+                    {
+                        "accession": acc,
+                        "cik": cik,
+                        "company": j.get("name", ""),
+                        "form": form,
+                        "items": rec["items"][i],
+                        "accepted_at": rec["acceptanceDateTime"][i],
+                        "url": ARCHIVE.format(cik=cik, acc=acc.replace("-", "")) + rec["primaryDocument"][i],
+                    }
+                )
         return out
 
     def current_8k_ciks(self) -> set[int]:
