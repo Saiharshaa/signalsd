@@ -138,7 +138,7 @@ def cmd_prices(cfg, a):
 
 
 def cmd_study(cfg, a):
-    print(study.run(db.connect(cfg.db), a.model or cfg.model, Path(a.out)))
+    print(study.run(db.connect(cfg.db), a.model or cfg.model, Path(a.out), a.cutoff))
 
 
 def cmd_stats(cfg, a):
@@ -194,6 +194,7 @@ def main(argv=None):
     p = sp.add_parser("study")
     p.add_argument("--out", default="results")
     p.add_argument("--model")
+    p.add_argument("--cutoff", default="", help="model training cutoff YYYY-MM-DD; splits results before/after")
     sp.add_parser("stats")
     sp.add_parser("health").add_argument("--max-minutes", type=int, default=30)
     a = ap.parse_args(argv)

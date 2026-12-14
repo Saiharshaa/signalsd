@@ -70,7 +70,7 @@ def spearman(x, y):
     return st.correlation(rx, ry)
 
 
-def run(con: sqlite3.Connection, model: str, out: Path) -> str:
+def run(con: sqlite3.Connection, model: str, out: Path, cutoff: str = "") -> str:
     bd, bpx = series(con, BENCH)
     if not bd:
         raise SystemExit("no SPY prices; run `signalsd prices` first")
@@ -133,6 +133,27 @@ def run(con: sqlite3.Connection, model: str, out: Path) -> str:
         f"**{rho_earn:.3f}** within Item 2.02 earnings releases only (n={len(earn):,}).",
         "",
     ]
+    if cutoff:  # look-ahead check: the model may have seen news about filings before its training cutoff
+        lines += [
+            "### Before vs after the model's training cutoff",
+            "",
+            f"Cutoff: {cutoff}.",
+            "",
+            "| Period | Events | ρ(materiality, \\|AR\\|) | Direction hit rate (m≥4) |",
+            "|---|---|---|---|",
+        ]
+        for label, part in (
+            ("before", [r for r in rows if r["day"] < cutoff]),
+            ("after (out-of-sample)", [r for r in rows if r["day"] >= cutoff]),
+        ):
+            if len(part) < 30:
+                lines.append(f"| {label} | {len(part):,} | n/a | n/a |")
+                continue
+            r_ = spearman([r["materiality"] for r in part], [abs(r["ar"]) for r in part])
+            h_ = [r for r in part if r["materiality"] >= 4 and r["direction"] in ("positive", "negative")]
+            hr = sum((r["ar"] > 0) == (r["direction"] == "positive") for r in h_) / len(h_) if h_ else float("nan")
+            lines.append(f"| {label} | {len(part):,} | {r_:.3f} | {hr:.1%} (n={len(h_):,}) |")
+        lines.append("")
     lines += [
         "## 2. Direction calls on high-materiality filings (4–5)",
         "",
