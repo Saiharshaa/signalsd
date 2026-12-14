@@ -5,6 +5,15 @@ from dataclasses import dataclass
 from pathlib import Path
 
 
+def load_dotenv(path: Path = Path(".env")) -> None:
+    """Load ./.env KEY=VALUE lines (real env vars win). Dev boxes only; systemd uses EnvironmentFile."""
+    if path.is_file():
+        for line in path.read_text().splitlines():
+            k, sep, v = line.partition("=")
+            if sep and not line.lstrip().startswith("#"):
+                os.environ.setdefault(k.strip(), v.strip().strip("'\""))
+
+
 @dataclass(frozen=True)
 class Config:
     db: Path

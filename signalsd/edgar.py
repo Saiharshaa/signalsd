@@ -84,7 +84,7 @@ class Edgar:
     def filing_text(self, f: dict) -> str:
         """Body of the primary document; if it is only a cover-page stub, the first EX-99 exhibit instead."""
         text = clean(self.get(f["url"]).text)
-        if len(text) < 1500:
+        if len(text) < 3000:
             base = f["url"].rsplit("/", 1)[0] + "/"
             try:
                 items = self.get(base + "index.json").json()["directory"]["item"]
@@ -92,7 +92,7 @@ class Edgar:
                     (
                         i["name"]
                         for i in items
-                        if re.search(r"ex-?99|dex99", i["name"], re.I)
+                        if re.search(r"(?:exhibit|ex|x)[-_]?99", i["name"], re.I)
                         and i["name"].lower().endswith((".htm", ".html", ".txt"))
                     ),
                     None,

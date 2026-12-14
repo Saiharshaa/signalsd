@@ -9,7 +9,7 @@ from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 
 from . import alert, db, edgar, prices, score, study
-from .config import Config
+from .config import Config, load_dotenv
 
 log = logging.getLogger("signalsd")
 
@@ -177,6 +177,8 @@ def cmd_health(cfg, a):
 
 def main(argv=None):
     logging.basicConfig(level=logging.INFO, format="%(levelname)s %(name)s: %(message)s")
+    for noisy in ("httpx", "httpx2", "anthropic"):
+        logging.getLogger(noisy).setLevel(logging.WARNING)
     ap = argparse.ArgumentParser(prog="signalsd")
     sp = ap.add_subparsers(dest="cmd", required=True)
     p = sp.add_parser("backfill")
@@ -195,6 +197,7 @@ def main(argv=None):
     sp.add_parser("stats")
     sp.add_parser("health").add_argument("--max-minutes", type=int, default=30)
     a = ap.parse_args(argv)
+    load_dotenv()
     cfg = Config.load()
     {
         "backfill": cmd_backfill,
