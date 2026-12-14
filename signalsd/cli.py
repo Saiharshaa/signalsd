@@ -87,7 +87,7 @@ def cmd_poll(cfg, a):
     since = (date.today() - timedelta(days=3)).isoformat()
     filings = [f for cik in hits for f in ed.company_8ks(cik, since)]
     n = ingest(con, ed, filings, {c: u["ticker"] for c, u in uni.items()})
-    scored = score.score_now(con, cfg.model, score.unscored(con, cfg.model, limit=50)) if n else []
+    scored = score.score_now(con, cfg.model, score.unscored(con, cfg.model, limit=50))  # also clears any backlog
     sent = 0
     for f, d in scored:
         fresh = not con.execute("SELECT 1 FROM alerts WHERE accession=?", (f["accession"],)).fetchone()
