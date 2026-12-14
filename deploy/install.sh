@@ -5,12 +5,12 @@ set -euo pipefail
 SRC=$(cd "$(dirname "$0")/.." && pwd)
 
 id signalsd &>/dev/null || useradd --system --home /var/lib/signalsd --shell /usr/sbin/nologin signalsd
-command -v uv >/dev/null || { apt-get update -qq && apt-get install -y -qq curl ca-certificates >/dev/null;
-  curl -LsSf https://astral.sh/uv/install.sh | env UV_INSTALL_DIR=/usr/local/bin sh; }
+dpkg -s python3-venv curl &>/dev/null || { apt-get update -qq && apt-get install -y -qq python3-venv curl >/dev/null; }
 
-install -d -o root -g root -m 755 /opt/signalsd
-rsync -a --delete --exclude .venv --exclude data --exclude .git "$SRC"/ /opt/signalsd/ 2>/dev/null || cp -r "$SRC"/. /opt/signalsd/
-(cd /opt/signalsd && UV_PYTHON_INSTALL_DIR=/opt/signalsd/.python uv venv -q --python 3.12 .venv && uv pip install -q --python .venv/bin/python .)
+# code only: never copy a dev venv, local data or secrets into /opt
+rm -rf /opt/signalsd && install -d -o root -g root -m 755 /opt/signalsd
+tar -C "$SRC" --exclude=.venv --exclude=data --exclude=.git --exclude=.env --exclude='__pycache__' -cf - . | tar -C /opt/signalsd -xf -
+python3 -m venv /opt/signalsd/.venv && /opt/signalsd/.venv/bin/pip install -q --upgrade pip && /opt/signalsd/.venv/bin/pip install -q /opt/signalsd
 
 install -d -m 750 -o root -g signalsd /etc/signalsd
 if [[ ! -f /etc/signalsd/env ]]; then
