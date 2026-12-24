@@ -10,7 +10,7 @@ CREATE TABLE IF NOT EXISTS filings (
     company     TEXT,
     form        TEXT NOT NULL,
     items       TEXT,             -- e.g. "2.02,9.01"
-    accepted_at TEXT NOT NULL,    -- ISO, US/Eastern wall time from EDGAR
+    accepted_at TEXT NOT NULL,    -- ISO UTC from EDGAR ("...Z"); study.event_day converts to New York
     url         TEXT,
     text        TEXT,             -- cleaned body (primary doc, or EX-99 when the primary is a stub)
     fetched_at  TEXT DEFAULT CURRENT_TIMESTAMP

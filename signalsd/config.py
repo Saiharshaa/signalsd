@@ -37,5 +37,6 @@ class Config:
 
     def require_sec(self) -> None:
         # SEC fair-access policy: automated clients must identify themselves ("Name contact@example.com").
-        if "@" not in self.sec_user_agent:
+        # "you@example.com" is the placeholder in the README and install.sh; it must not reach the SEC.
+        if "@" not in self.sec_user_agent or "example.com" in self.sec_user_agent.lower():
             raise SystemExit("set SEC_USER_AGENT to 'Your Name you@example.com' (SEC requires a contact)")
