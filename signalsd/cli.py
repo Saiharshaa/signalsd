@@ -17,25 +17,36 @@ log = logging.getLogger("signalsd")
 def universe(cfg: Config, ed: edgar.Edgar) -> list[dict]:
     path = cfg.db.parent / "universe.json"
     if not path.exists() or (datetime.now().timestamp() - path.stat().st_mtime) > 7 * 86400:
-        path.write_text(json.dumps(ed.sp500()))
+        try:
+            path.write_text(json.dumps(ed.sp500()))
+        except Exception as e:  # keep last week's list rather than stop (or cache an empty one)
+            if not path.exists():
+                raise
+            log.warning("universe refresh failed, keeping the old list: %s", e)
     return json.loads(path.read_text())
 
 
 def ingest(con, ed: edgar.Edgar, filings: list[dict], tickers: dict[int, str], workers: int = 6) -> int:
     known = {r[0] for r in con.execute("SELECT accession FROM filings")}
-    new = [f for f in filings if f["accession"] not in known]
+    new = []
+    for f in filings:  # two share classes of one company (GOOG/GOOGL) list the same filings twice
+        if f["accession"] not in known:
+            known.add(f["accession"])
+            new.append(f)
 
     def fetch(f):
         try:
             return f, ed.filing_text(f)
         except Exception as e:  # one bad document shouldn't stop the run
             log.warning("text failed %s: %s", f["accession"], e)
-            return f, ""
+            return f, None
 
     n = 0
     with ThreadPoolExecutor(workers) as pool:
         for fut in as_completed([pool.submit(fetch, f) for f in new]):
             f, text = fut.result()
+            if text is None:  # not stored, so the next run fetches it again instead of keeping an empty filing
+                continue
             con.execute(
                 "INSERT OR IGNORE INTO filings(accession, cik, ticker, company, form, items, accepted_at, url, text)"
                 " VALUES (?,?,?,?,?,?,?,?,?)",
@@ -78,6 +89,28 @@ def cmd_backfill(cfg, a):
     print(f"ingested {n} new filings")
 
 
+def send_alerts(con, cfg: Config) -> int:
+    """Alert on every recent high-materiality score that has no row in `alerts` yet.
+
+    Works from the database, not from "what this run scored", so an alert that failed to send (Telegram down, or
+    the run died after scoring) goes out on the next poll, and one that was sent is never sent twice. Only filings
+    accepted in the last 4 days qualify (`poll` looks back 3 calendar days), so a backfill never pages anyone.
+    """
+    since = (datetime.now(UTC) - timedelta(days=4)).strftime("%Y-%m-%dT%H:%M:%S")
+    q = (
+        "SELECT f.accession, f.ticker, f.url, s.materiality, s.direction, s.event_type, s.summary "
+        "FROM scores s JOIN filings f ON f.accession=s.accession LEFT JOIN alerts a ON a.accession=s.accession "
+        "WHERE s.model=? AND s.materiality>=? AND a.accession IS NULL AND f.accepted_at>=? ORDER BY f.accepted_at"
+    )
+    sent = 0
+    for r in con.execute(q, (cfg.model, cfg.alert_min_materiality, since)).fetchall():
+        if alert.telegram(cfg.telegram_token, cfg.telegram_chat, alert.format_signal(r, r)):
+            con.execute("INSERT OR IGNORE INTO alerts(accession) VALUES (?)", (r["accession"],))
+            con.commit()  # straight away: a crash later in the loop must not cause a second send
+            sent += 1
+    return sent
+
+
 def cmd_poll(cfg, a):
     """Live loop body: new 8-Ks from the EDGAR feed -> text -> score -> alert. Run by a systemd timer."""
     cfg.require_sec()
@@ -87,18 +120,10 @@ def cmd_poll(cfg, a):
     since = (date.today() - timedelta(days=3)).isoformat()
     filings = [f for cik in hits for f in ed.company_8ks(cik, since)]
     n = ingest(con, ed, filings, {c: u["ticker"] for c, u in uni.items()})
-    scored = score.score_now(con, cfg.model, score.unscored(con, cfg.model, limit=50))  # also clears any backlog
-    sent = 0
-    for f, d in scored:
-        fresh = not con.execute("SELECT 1 FROM alerts WHERE accession=?", (f["accession"],)).fetchone()
-        if (
-            d["materiality"] >= cfg.alert_min_materiality
-            and fresh
-            and alert.telegram(cfg.telegram_token, cfg.telegram_chat, alert.format_signal(f, d))
-        ):
-            con.execute("INSERT INTO alerts(accession) VALUES (?)", (f["accession"],))
-            sent += 1
-    con.commit()
+    try:
+        scored = score.score_now(con, cfg.model, score.unscored(con, cfg.model, limit=50))  # also clears any backlog
+    finally:  # scores are committed one by one, so alert on those even if a later filing raised
+        sent = send_alerts(con, cfg)
     db.beat(con, "poll", f"{len(hits)} feed hits, {n} new, {len(scored)} scored, {sent} alerts")
     log.info("poll: %d feed hits, %d new, %d scored, %d alerts", len(hits), n, len(scored), sent)
 

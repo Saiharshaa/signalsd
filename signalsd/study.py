@@ -39,9 +39,20 @@ def window_ret(dates, px, day, pre=1, post=1):
     return px[i + post] / px[i - pre] - 1
 
 
+def same_days(dates, bd, day, pre=1, post=1):
+    """True if the stock and the benchmark have the same trading days over the window around `day`.
+
+    A stock with a missing daily bar would otherwise be compared with SPY over a different set of days.
+    """
+    i, j = bisect_left(dates, day), bisect_left(bd, day)
+    return i >= pre and j >= pre and dates[i - pre : i + post + 1] == bd[j - pre : j + post + 1]
+
+
 def car_path(dates, px, bd, bpx, day, span=10):
     i, j = bisect_left(dates, day), bisect_left(bd, day)
     if i < 1 or j < 1 or i + span >= len(dates) or j + span >= len(bd):
+        return None
+    if not same_days(dates, bd, day, 1, span):
         return None
     return [(px[i + k] / px[i - 1] - 1) - (bpx[j + k] / bpx[j - 1] - 1) for k in range(-1, span + 1)]
 
@@ -85,7 +96,7 @@ def run(con: sqlite3.Connection, model: str, out: Path, cutoff: str = "") -> str
         d, px = cache[r["ticker"]]
         day = event_day(r["accepted_at"])
         a, b = window_ret(d, px, day), window_ret(bd, bpx, day)
-        if a is None or b is None:
+        if a is None or b is None or not same_days(d, bd, day):
             continue
         rows.append({**dict(r), "day": day, "ar": a - b, "path": car_path(d, px, bd, bpx, day)})
     if not rows:

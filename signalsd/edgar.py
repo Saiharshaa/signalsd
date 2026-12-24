@@ -46,12 +46,17 @@ class Edgar:
     # ------------------------------------------------------------ universe
 
     def sp500(self) -> list[dict]:
-        rows = csv.DictReader(io.StringIO(httpx.get(SP500_CSV, timeout=30).text))
-        return [
+        r = httpx.get(SP500_CSV, timeout=30)
+        r.raise_for_status()  # an error page would otherwise parse as "no companies"
+        rows = csv.DictReader(io.StringIO(r.text))
+        out = [
             {"ticker": r["Symbol"].replace(".", "-"), "company": r["Security"], "cik": int(r["CIK"])}
             for r in rows
             if r.get("CIK")
         ]
+        if not out:
+            raise ValueError("S&P 500 list came back empty")
+        return out
 
     # ------------------------------------------------------------ filings
 
