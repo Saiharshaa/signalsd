@@ -23,4 +23,4 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - run: docker build -t signalsd . && docker run --rm signalsd --help
+      - run: docker build -t signalsd . && docker run --rm signalsd --help && docker run --rm signalsd stats
